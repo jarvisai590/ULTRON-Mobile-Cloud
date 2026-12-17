@@ -1,0 +1,29 @@
+{
+  "name": "ultron-mobile-cloud",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jarvisai590/ULTRON-Mobile-Cloud.git"
+  },
+  "keywords": [],
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/jarvisai590/ULTRON-Mobile-Cloud/issues"
+  },
+  "homepage": "https://github.com/jarvisai590/ULTRON-Mobile-Cloud#readme",
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "vite": "^8.4.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}
