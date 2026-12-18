@@ -4,303 +4,355 @@ import { TextToSpeech } from "@capacitor-community/text-to-speech";
 
 const app = document.querySelector("#app");
 
+const API_URL = "https://ultron-mobile-cloud.onrender.com/api/chat";
+const SESSION_ID = "ultron-mobile";
+
+let isListening = false;
+let isSpeaking = false;
+
 app.innerHTML = `
-<div class="app-shell">
+<div class="ultron-app">
+
   <header class="topbar">
     <button class="menu-btn" id="menuBtn">☰</button>
     <div class="brand">
       <h1>ULTRON</h1>
-      <p>AI Assistant <span class="online-dot"></span></p>
+      <p><span class="online-dot"></span> CLOUD SYSTEM ONLINE</p>
     </div>
-    <div class="cloud-status">☁ Cloud Online</div>
+    <div class="system-icon">U</div>
   </header>
 
-  <section class="hero">
-    <div class="ai-core"><span>U</span></div>
-    <h2>HELLO, I'M <span>ULTRON</span></h2>
-    <p>Your intelligent AI companion 💜</p>
-  </section>
+  <main class="dashboard">
 
-  <section class="quick-actions">
-    <button class="action-card chat-card" data-page="chat">
-      <span>●</span><b>Chat</b><small>Talk with AI</small>
-    </button>
-    <button class="action-card voice-card" id="voiceBtn">
-      <span>🎙</span><b>Voice</b><small>Speak & Ask</small>
-    </button>
-    <button class="action-card memory-card" data-page="memories">
-      <span>▧</span><b>Memories</b><small>Your Moments</small>
-    </button>
-    <button class="action-card settings-card" data-page="settings">
-      <span>⚙</span><b>Settings</b><small>Customize</small>
-    </button>
-  </section>
+    <section class="hud-section">
+      <div class="hud-ring ring-one"></div>
+      <div class="hud-ring ring-two"></div>
+      <div class="hud-ring ring-three"></div>
 
-  <section class="system-panel">
-    <div class="pulse-line">〰</div>
-    <div>
-      <h3>System Status: <span>Online</span></h3>
-      <p>ULTRON AI is ready to help you!</p>
-    </div>
-    <div class="robot">🤖</div>
-  </section>
-
-  <section class="chat-panel" id="chatPanel">
-    <div class="chat-heading">
-      💬 Chat with ULTRON
-      <button type="button" id="stopVoiceBtn">■ Stop Voice</button>
-    </div>
-    <div class="chat-messages" id="chatMessages">
-      <div class="message bot-message">
-        <div class="avatar">U</div>
-        <div class="bubble">Hello! 👋<br>How can I help you today?</div>
+      <div class="core">
+        <div class="core-inner">
+          <span>U</span>
+        </div>
       </div>
-    </div>
-  </section>
 
-  <form class="input-area" id="chatForm">
-    <span class="sparkle">✦</span>
-    <input id="messageInput" placeholder="Ask ULTRON anything..." autocomplete="off">
-    <button type="submit" id="sendBtn">➤</button>
-  </form>
+      <div class="core-status" id="coreStatus">
+        SYSTEM READY
+      </div>
 
-  <div class="page-content" id="pageContent"></div>
+      <div class="hud-label label-top">NEURAL CORE</div>
+      <div class="hud-label label-left">AI ACTIVE</div>
+      <div class="hud-label label-right">CLOUD LINK</div>
+    </section>
 
-  <footer>POWERED BY ULTRON CLOUD AI</footer>
+    <section class="system-panel">
+      <div class="panel-heading">
+        <span>SYSTEM STATUS</span>
+        <span class="status-online">● ONLINE</span>
+      </div>
+
+      <div class="status-grid">
+        <div class="status-card">
+          <small>AI ENGINE</small>
+          <strong>ACTIVE</strong>
+        </div>
+        <div class="status-card">
+          <small>NETWORK</small>
+          <strong>CONNECTED</strong>
+        </div>
+        <div class="status-card">
+          <small>VOICE</small>
+          <strong id="voiceStatus">READY</strong>
+        </div>
+        <div class="status-card">
+          <small>SECURITY</small>
+          <strong>PROTECTED</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="quick-actions">
+      <button class="action-card" id="chatShortcut">
+        <span>◈</span>
+        <strong>AI CHAT</strong>
+      </button>
+
+      <button class="action-card" id="voiceShortcut">
+        <span>◎</span>
+        <strong>VOICE</strong>
+      </button>
+
+      <button class="action-card" id="memoryShortcut">
+        <span>◉</span>
+        <strong>MEMORY</strong>
+      </button>
+
+      <button class="action-card" id="settingsShortcut">
+        <span>⚙</span>
+        <strong>SETTINGS</strong>
+      </button>
+    </section>
+
+    <section class="chat-section" id="chatSection">
+      <div class="chat-heading">
+        <div>
+          <h2>ULTRON AI</h2>
+          <p>Cloud Intelligence Interface</p>
+        </div>
+        <span class="chat-indicator">● LIVE</span>
+      </div>
+
+      <div class="chat-messages" id="chatMessages">
+        <div class="message ai-message">
+          <div class="message-tag">ULTRON</div>
+          Hello! I am ULTRON. আপনার কী সাহায্য প্রয়োজন?
+        </div>
+      </div>
+
+      <div class="chat-input-area">
+        <input
+          id="messageInput"
+          type="text"
+          placeholder="Ask ULTRON anything..."
+          autocomplete="off"
+        />
+
+        <button id="voiceBtn" class="voice-btn">🎙</button>
+        <button id="sendBtn" class="send-btn">➤</button>
+      </div>
+
+      <button id="stopVoiceBtn" class="stop-voice">
+        STOP SPEAKING
+      </button>
+    </section>
+
+    <section class="extra-panel" id="extraPanel">
+      <h3>ULTRON CONTROL CENTER</h3>
+      <p id="extraText">Select a feature to continue.</p>
+    </section>
+
+  </main>
 
   <nav class="bottom-nav">
-    <button class="nav-item active" data-page="home"><span>⌂</span>Home</button>
-    <button class="nav-item" data-page="dashboard"><span>▥</span>Dashboard</button>
-    <button class="nav-item" data-page="mood"><span>♡</span>Mood</button>
-    <button class="nav-item" data-page="journal"><span>▤</span>Journal</button>
-    <button class="nav-item" data-page="profile"><span>♙</span>Profile</button>
+    <button class="nav-item active" data-page="home">⌂<small>HOME</small></button>
+    <button class="nav-item" data-page="dashboard">◫<small>DASHBOARD</small></button>
+    <button class="nav-item" data-page="memory">◉<small>MEMORY</small></button>
+    <button class="nav-item" data-page="settings">⚙<small>SETTINGS</small></button>
   </nav>
+
 </div>
 `;
 
-const chatMessages = document.querySelector("#chatMessages");
-const chatForm = document.querySelector("#chatForm");
-const messageInput = document.querySelector("#messageInput");
-const pageContent = document.querySelector("#pageContent");
-const chatPanel = document.querySelector("#chatPanel");
-const inputArea = document.querySelector(".input-area");
+const $ = (id) => document.getElementById(id);
 
-let voiceBusy = false;
-let voiceEnabled = true;
-let requestBusy = false;
-
-function addMessage(text, type) {
-  const item = document.createElement("div");
-  item.className = `message ${type}-message`;
-
-  if (type === "bot") {
-    const avatar = document.createElement("div");
-    avatar.className = "avatar";
-    avatar.textContent = "U";
-    item.appendChild(avatar);
-  }
-
-  const bubble = document.createElement("div");
-  bubble.className = "bubble";
-  bubble.textContent = text;
-  item.appendChild(bubble);
-
-  chatMessages.appendChild(item);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
-
-  return bubble;
+function setStatus(text) {
+  $("coreStatus").textContent = text;
 }
 
-// Native Android Text-to-Speech
-async function speakReply(text) {
-  if (!voiceEnabled || !text) return;
+function addMessage(text, type = "ai") {
+  const message = document.createElement("div");
+  message.className = `message ${type}-message`;
 
+  const tag = document.createElement("div");
+  tag.className = "message-tag";
+  tag.textContent = type === "user" ? "YOU" : "ULTRON";
+
+  const content = document.createElement("div");
+  content.textContent = text;
+
+  message.append(tag, content);
+  $("chatMessages").appendChild(message);
+  $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
+}
+
+async function speakReply(text) {
   try {
-    await TextToSpeech.stop();
+    isSpeaking = true;
+    setStatus("VOICE RESPONSE");
 
     const language = /[\u0980-\u09FF]/.test(text)
       ? "bn-BD"
-      : "en-US";
+      : /[\u0900-\u097F]/.test(text)
+        ? "hi-IN"
+        : "en-US";
 
     await TextToSpeech.speak({
-      text: String(text),
+      text,
       lang: language,
-      rate: 0.9,
+      rate: 0.95,
       pitch: 1.0,
       volume: 1.0
     });
   } catch (error) {
-    console.error("TTS error:", error);
-    addMessage(
-      "Voice চালানো যায়নি। ফোনের Text-to-Speech language settings পরীক্ষা করুন।",
-      "bot"
-    );
+    console.log("TTS error:", error);
+  } finally {
+    isSpeaking = false;
+    setStatus("SYSTEM READY");
   }
 }
 
-// Stop Voice
-document.querySelector("#stopVoiceBtn").addEventListener("click", async () => {
-  try {
-    await TextToSpeech.stop();
-  } catch (error) {
-    console.error("Stop voice error:", error);
-  }
-});
+async function sendMessage() {
+  const input = $("messageInput");
+  const message = input.value.trim();
 
-// Cloud AI Chat
-chatForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
+  if (!message) return;
 
-  const message = messageInput.value.trim();
-
-  if (!message || requestBusy) return;
-
-  requestBusy = true;
   addMessage(message, "user");
-  messageInput.value = "";
+  input.value = "";
 
-  const loading = addMessage("ULTRON is thinking...", "bot");
+  setStatus("THINKING...");
+  $("sendBtn").disabled = true;
+
+  const loading = document.createElement("div");
+  loading.className = "message ai-message";
+  loading.textContent = "ULTRON is thinking...";
+  $("chatMessages").appendChild(loading);
 
   try {
-    await TextToSpeech.stop();
-
-    const response = await fetch(
-      "https://ultron-mobile-cloud.onrender.com/api/chat",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message,
-          session_id: "ultron-mobile"
-        })
-      }
-    );
-
-    const data = await response.json();
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message,
+        session_id: SESSION_ID
+      })
+    });
 
     if (!response.ok) {
-      throw new Error(data.detail || "AI service error");
+      throw new Error(`Server error: ${response.status}`);
     }
 
-    loading.textContent = data.reply;
-    speakReply(data.reply);
+    const data = await response.json();
+    loading.remove();
+
+    const reply = data.reply || "I could not generate a response.";
+    addMessage(reply, "ai");
+
+    setStatus("SYSTEM READY");
+    await speakReply(reply);
 
   } catch (error) {
+    loading.remove();
+
+    addMessage(
+      "Cloud connection failed. Please check your internet or try again.",
+      "ai"
+    );
+
     console.error(error);
-    loading.textContent =
-      "Connection error. Please check your internet or cloud server.";
+    setStatus("CONNECTION ERROR");
+
   } finally {
-    requestBusy = false;
+    $("sendBtn").disabled = false;
   }
-});
+}
 
-// Native Android Voice Input
-document.querySelector("#voiceBtn").addEventListener("click", async () => {
-  if (voiceBusy) return;
-
-  voiceBusy = true;
+async function startVoice() {
+  if (isListening) return;
 
   try {
-    const available = await SpeechRecognition.available();
+    setStatus("VOICE ACTIVATING...");
+    $("voiceStatus").textContent = "STARTING";
 
-    if (!available.available) {
-      addMessage("এই ডিভাইসে Speech Recognition পাওয়া যাচ্ছে না।", "bot");
-      return;
-    }
-
-    const permission = await SpeechRecognition.requestPermissions();
+    const permission =
+      await SpeechRecognition.requestPermissions();
 
     if (permission.speechRecognition !== "granted") {
-      addMessage("Voice ব্যবহারের জন্য Microphone permission প্রয়োজন।", "bot");
-      return;
+      throw new Error("Speech permission not granted");
     }
 
-    addMessage("🎙 শুনছি... এখন কথা বলুন।", "bot");
+    isListening = true;
+    $("voiceStatus").textContent = "LISTENING";
+    setStatus("LISTENING...");
 
     const result = await SpeechRecognition.start({
       language: "bn-BD",
       maxResults: 1,
-      popup: true
+      popup: true,
+      partialResults: false
     });
 
     const transcript = result.matches?.[0];
 
     if (transcript) {
-      messageInput.value = transcript;
-      messageInput.focus();
-    } else {
-      addMessage("কথা শনাক্ত করা যায়নি। আবার চেষ্টা করুন।", "bot");
+      $("messageInput").value = transcript;
+      await sendMessage();
     }
 
   } catch (error) {
     console.error("Voice error:", error);
-    addMessage("Voice চালু হয়নি। Microphone permission পরীক্ষা করুন।", "bot");
+    addMessage(
+      "Voice input could not start. Please check microphone permission.",
+      "ai"
+    );
+    setStatus("VOICE ERROR");
+
   } finally {
-    voiceBusy = false;
+    isListening = false;
+    $("voiceStatus").textContent = "READY";
   }
-});
-
-// Page Navigation
-function showPage(page) {
-  document.querySelectorAll(".nav-item").forEach(button => {
-    button.classList.toggle("active", button.dataset.page === page);
-  });
-
-  document.querySelectorAll(".quick-actions button").forEach(button => {
-    button.classList.toggle("selected", button.dataset.page === page);
-  });
-
-  pageContent.innerHTML = "";
-
-  if (page === "home" || page === "chat") {
-    pageContent.style.display = "none";
-    chatPanel.style.display = "block";
-    inputArea.style.display = "flex";
-    return;
-  }
-
-  chatPanel.style.display = "none";
-  inputArea.style.display = "none";
-  pageContent.style.display = "block";
-
-  const pages = {
-    dashboard: ["Dashboard", "Your ULTRON activity dashboard is coming soon."],
-    mood: ["Mood Tracker", "Your mood space is ready."],
-    journal: ["My Journal", "Your personal journal space."],
-    profile: ["My Profile", "Welcome to your ULTRON profile."],
-    memories: ["My Memories", "Your saved memories will appear here."],
-    settings: ["Settings", "Customize your ULTRON experience."]
-  };
-
-  const info = pages[page] || pages.dashboard;
-
-  const card = document.createElement("div");
-  card.className = "page-card";
-
-  const heading = document.createElement("h2");
-  heading.textContent = info[0];
-
-  const description = document.createElement("p");
-  description.textContent = info[1];
-
-  const backButton = document.createElement("button");
-  backButton.textContent = "Back to Home";
-  backButton.addEventListener("click", () => showPage("home"));
-
-  card.append(heading, description, backButton);
-  pageContent.appendChild(card);
 }
 
-// Navigation button events
-document.querySelectorAll("[data-page]").forEach(button => {
-  button.addEventListener("click", () => {
-    showPage(button.dataset.page);
-  });
+async function stopVoice() {
+  try {
+    await TextToSpeech.stop();
+    isSpeaking = false;
+    setStatus("SYSTEM READY");
+  } catch (error) {
+    console.log(error);
+  }
+}
+
+$("sendBtn").addEventListener("click", sendMessage);
+
+$("messageInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") sendMessage();
 });
 
-// Menu button
-document.querySelector("#menuBtn").addEventListener("click", () => {
-  showPage("dashboard");
+$("voiceBtn").addEventListener("click", startVoice);
+$("voiceShortcut").addEventListener("click", startVoice);
+$("stopVoiceBtn").addEventListener("click", stopVoice);
+
+$("chatShortcut").addEventListener("click", () => {
+  $("chatSection").scrollIntoView({ behavior: "smooth" });
+  $("messageInput").focus();
+});
+
+$("memoryShortcut").addEventListener("click", () => {
+  $("extraText").textContent =
+    "Memory interface selected. Persistent database memory is not configured yet.";
+  $("extraPanel").scrollIntoView({ behavior: "smooth" });
+});
+
+$("settingsShortcut").addEventListener("click", () => {
+  $("extraText").textContent =
+    "Settings interface selected. More controls will be added in a future upgrade.";
+  $("extraPanel").scrollIntoView({ behavior: "smooth" });
+});
+
+$("menuBtn").addEventListener("click", () => {
+  $("extraPanel").scrollIntoView({ behavior: "smooth" });
+});
+
+document.querySelectorAll(".nav-item").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach((item) => {
+      item.classList.remove("active");
+    });
+
+    button.classList.add("active");
+
+    const page = button.dataset.page;
+
+    if (page === "home") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (page === "dashboard") {
+      $("chatSection").scrollIntoView({ behavior: "smooth" });
+    } else {
+      $("extraText").textContent =
+        page.toUpperCase() + " interface selected. Feature implementation is pending.";
+      $("extraPanel").scrollIntoView({ behavior: "smooth" });
+    }
+  });
 });
