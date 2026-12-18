@@ -8,6 +8,33 @@
 </head>
 <body>
   <div id="app"></div>
-  <script type="module" src="/src/main.js"></script>
+  
+<script>
+/* ULTRON_STARTUP_DIAGNOSTICS */
+(function () {
+  function showError(message) {
+    var box = document.getElementById("ultron-startup-error");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "ultron-startup-error";
+      box.style.cssText =
+        "position:fixed;inset:0;z-index:999999;background:#080d1c;color:#ff7777;padding:24px;font:16px monospace;overflow:auto;";
+      document.body.appendChild(box);
+    }
+    box.textContent = "ULTRON STARTUP ERROR:\n" + message;
+  }
+
+  window.addEventListener("error", function (event) {
+    showError(event.message || "Script loading failed: " +
+      (event.target && event.target.src || "Unknown error"));
+  }, true);
+
+  window.addEventListener("unhandledrejection", function (event) {
+    showError("Promise error: " + String(event.reason));
+  });
+})();
+</script>
+
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>
