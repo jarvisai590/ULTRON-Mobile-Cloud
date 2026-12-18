@@ -21,8 +21,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-API_KEY = os.getenv("GEMINI_API_KEY", "")
-MODEL = "gemini-2.5-flash"
+API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
+API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 memory = defaultdict(list)
 
@@ -48,44 +49,55 @@ async def chat(data: ChatRequest):
         raise HTTPException(400, "Message is empty")
 
     if not API_KEY:
-        raise HTTPException(503, "Gemini API key not configured")
+        raise HTTPException(503, "OpenRouter API key not configured")
 
-    contents = list(memory[data.session_id][-10:])
-    contents.append({
+    messages = list(memory[data.session_id][-10:])
+    messages.append({
         "role": "user",
-        "parts": [{"text": data.message}]
+        "content": data.message
     })
-
-    url = (
-        "https://generativelanguage.googleapis.com/"
-        f"v1beta/models/{MODEL}:generateContent"
-    )
 
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
-                url,
-                params={"key": API_KEY},
-                json={"contents": contents}
+                API_URL,
+                headers={
+                    "Authorization": f"Bearer {API_KEY}",
+                    "Content-Type": "application/json",
+                    "X-Title": "ULTRON AI",
+                },
+                json={
+                    "model": MODEL,
+                    "messages": messages,
+                },
             )
 
         if response.status_code != 200:
-            raise HTTPException(502, "AI provider request failed")
+            raise HTTPException(
+                502,
+                "OpenRouter provider request failed"
+            )
 
         result = response.json()
-        answer = result["candidates"][0]["content"]["parts"][0]["text"]
+        answer = result["choices"][0]["message"]["content"]
+
+        if not isinstance(answer, str) or not answer.strip():
+            raise HTTPException(502, "Empty AI response")
 
         memory[data.session_id].extend([
-            {"role": "user", "parts": [{"text": data.message}]},
-            {"role": "model", "parts": [{"text": answer}]}
+            {"role": "user", "content": data.message},
+            {"role": "assistant", "content": answer},
         ])
 
         memory[data.session_id] = memory[data.session_id][-20:]
 
-        return {"reply": answer, "session_id": data.session_id}
+        return {
+            "reply": answer,
+            "session_id": data.session_id
+        }
 
     except httpx.RequestError:
-        raise HTTPException(502, "AI connection failed")
+        raise HTTPException(502, "OpenRouter connection failed")
 
 
 @app.delete("/api/memory/{session_id}")
