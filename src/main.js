@@ -5,7 +5,18 @@ import { TextToSpeech } from "@capacitor-community/text-to-speech";
 const app = document.querySelector("#app");
 
 const API_URL = "https://ultron-mobile-cloud.onrender.com/api/chat";
-const SESSION_ID = "ultron-mobile";
+function createSessionId() {
+  let id = localStorage.getItem("ultronSessionId");
+  if (!id) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    id = "ultron-" + Array.from(bytes,
+      b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("ultronSessionId", id);
+  }
+  return id;
+}
+const SESSION_ID = createSessionId();
 
 let isListening = false;
 let isSpeaking = false;
@@ -211,8 +222,8 @@ app.innerHTML = `
       </div>
       <div id="reminderList" class="reminder-list"></div>
       <hr>
-      <h3>VERIFIED ACTIONS</h3>
-      <p>Choose an allowed action. ULTRON asks before doing it.</p>
+      <h3>QUICK NAVIGATION</h3>
+      <p>Choose a screen to open. ULTRON asks before navigating.</p>
       <div class="verified-actions">
         <button type="button" data-safe-action="chat">OPEN CHAT</button>
         <button type="button" data-safe-action="memory">OPEN MEMORY</button>
@@ -565,7 +576,12 @@ function scheduleReminders() {
     const delay = new Date(item.when).getTime() - now;
     if (delay <= 0) return;
 
+    const targetTime = new Date(item.when).getTime();
     const timer = setTimeout(() => {
+      if (Date.now() < targetTime) {
+        scheduleReminders();
+        return;
+      }
       showReminder(item);
       item.done = true;
       saveReminders(getReminders().map(x => x.id === item.id ? item : x));
