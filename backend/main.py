@@ -224,3 +224,122 @@ async def clear_memory(session_id: str):
         raise
     except httpx.HTTPError:
         raise HTTPException(502, "Could not clear cloud memory")
+
+
+# ULTRON_SAFE_UPGRADE_V1
+from typing import Literal
+
+class MemoryRestoreRequest(BaseModel):
+    messages: list[dict] = Field(min_length=1, max_length=100)
+
+class CodingRequest(BaseModel):
+    task: str = Field(min_length=3, max_length=4000)
+    code: str = Field(default="", max_length=12000)
+
+@app.get("/api/memory/{session_id}/backup")
+async def backup_memory(session_id: str):
+    if not session_id or len(session_id) > 120:
+        raise HTTPException(400, "Invalid session ID")
+    url = f"{SUPABASE_URL}/rest/v1/ultron_messages"
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.get(
+                url,
+                headers=database_headers(),
+                params={
+                    "session_id": f"eq.{session_id}",
+                    "select": "role,content,created_at",
+                    "order": "created_at.asc",
+                    "limit": "100",
+                },
+            )
+            response.raise_for_status()
+        return {"session_id": session_id, "messages": response.json()}
+    except HTTPException:
+        raise
+    except httpx.HTTPError:
+        raise HTTPException(502, "Backup could not be created")
+
+@app.post("/api/memory/{session_id}/restore")
+async def restore_memory(session_id: str, data: MemoryRestoreRequest):
+    if not session_id or len(session_id) > 120:
+        raise HTTPException(400, "Invalid session ID")
+
+    records = []
+    for item in data.messages:
+        role = item.get("role")
+        content = item.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            raise HTTPException(400, "Invalid backup message")
+        content = content.strip()
+        if not content or len(content) > 10000:
+            raise HTTPException(400, "Invalid message content")
+        records.append({
+            "session_id": session_id,
+            "role": role,
+            "content": content,
+        })
+
+    url = f"{SUPABASE_URL}/rest/v1/ultron_messages"
+    try:
+        async with httpx.AsyncClient(timeout=45) as client:
+            response = await client.post(
+                url,
+                headers={**database_headers(), "Prefer": "return=minimal"},
+                json=records,
+            )
+            response.raise_for_status()
+        return {"status": "restored", "count": len(records),
+                "mode": "append"}
+    except HTTPException:
+        raise
+    except httpx.HTTPError:
+        raise HTTPException(502, "Restore failed")
+
+@app.post("/api/coding")
+async def coding_assistant(data: CodingRequest):
+    if not API_KEY:
+        raise HTTPException(503, "OpenRouter API key not configured")
+    task = data.task.strip()
+    if not task:
+        raise HTTPException(400, "Coding task is empty")
+
+    prompt = (
+        "You are ULTRON Coding Assistant. Help with programming, "
+        "debugging, explanations and safe code changes. "
+        "Never claim to have executed code or changed files. "
+        "Do not provide commands that delete user data or expose secrets. "
+        "Explain proposed changes and ask the user to review before applying. "
+        "The user works in Android Termux. Reply in the language used by the user. "
+        "\n\nTask:\n" + task +
+        "\n\nExisting code (may be empty):\n" + data.code
+    )
+    try:
+        async with httpx.AsyncClient(timeout=90) as client:
+            response = await client.post(
+                API_URL,
+                headers={
+                    "Authorization": f"Bearer {API_KEY}",
+                    "Content-Type": "application/json",
+                    "X-Title": "ULTRON Coding Assistant",
+                },
+                json={
+                    "model": MODEL,
+                    "messages": [
+                        {"role": "system",
+                         "content": "You are a careful coding assistant."},
+                        {"role": "user", "content": prompt},
+                    ],
+                },
+            )
+            response.raise_for_status()
+        answer = response.json()["choices"][0]["message"]["content"]
+        if not isinstance(answer, str) or not answer.strip():
+            raise HTTPException(502, "Empty coding response")
+        return {"reply": answer}
+    except HTTPException:
+        raise
+    except httpx.HTTPError:
+        raise HTTPException(502, "Coding service request failed")
+    except Exception:
+        raise HTTPException(502, "Could not generate coding response")

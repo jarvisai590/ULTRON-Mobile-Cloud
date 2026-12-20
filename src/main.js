@@ -204,6 +204,9 @@ app.innerHTML = `
         <div class="memory-actions">
           <button id="refreshMemoryBtn" type="button">↻ REFRESH</button>
           <button id="clearMemoryBtn" type="button">CLEAR MEMORY</button>
+          <button id="backupMemoryBtn" type="button">BACKUP</button>
+          <button id="restoreMemoryBtn" type="button">RESTORE</button>
+          <input id="restoreMemoryFile" type="file" accept="application/json" hidden>
         </div>
         <p id="memoryStatus">Loading cloud memory...</p>
         <div id="memoryList" class="memory-list"></div>
@@ -222,6 +225,23 @@ app.innerHTML = `
       </div>
       <div id="reminderList" class="reminder-list"></div>
       <hr>
+
+      <div class="coding-panel" id="codingPanel">
+        <h3>TERMUX AI CODING ASSISTANT</h3>
+        <textarea id="codingTask" rows="3" maxlength="4000"
+          placeholder="কী কোড তৈরি বা ঠিক করতে হবে?"></textarea>
+        <textarea id="codingSource" rows="5" maxlength="12000"
+          placeholder="প্রয়োজনে বর্তমান কোড এখানে পেস্ট করো"></textarea>
+        <button id="codingAskBtn" type="button">ASK CODING ASSISTANT</button>
+        <pre id="codingReply" aria-live="polite"></pre>
+        <p>কোড নিজে থেকে চালানো বা ফাইলে বসানো হবে না। আগে দেখে নেবে।</p>
+      </div>
+      <div class="permission-panel">
+        <h3>PHONE PERMISSIONS</h3>
+        <button id="permissionBtn" type="button">REQUEST PERMISSIONS</button>
+        <p id="permissionStatus" aria-live="polite"></p>
+      </div>
+
       <h3>QUICK NAVIGATION</h3>
       <p>Choose a screen to open. ULTRON asks before navigating.</p>
       <div class="verified-actions">
@@ -496,7 +516,9 @@ async function startVoice() {
     while (voiceLoopEnabled) {
       try {
         const result = await SpeechRecognition.start({
-          language: settings.language === "auto" ? "bn-BD" : settings.language,
+          language: settings.language === "auto"
+            ? (navigator.language || "bn-BD")
+            : settings.language,
           maxResults: 1,
           popup: true,
           partialResults: false
@@ -530,6 +552,12 @@ async function startVoice() {
 
 async function stopVoice() {
   voiceLoopEnabled = false;
+  isListening = false;
+  try {
+    await SpeechRecognition.stop();
+  } catch (error) {
+    console.log("Speech stop:", error);
+  }
   try {
     await TextToSpeech.stop();
     isSpeaking = false;
@@ -539,6 +567,125 @@ async function stopVoice() {
   }
 }
 
+
+
+// ULTRON_SAFE_UPGRADE_V1
+async function backupMemory() {
+  const status = $("memoryStatus");
+  try {
+    status.textContent = "Creating backup...";
+    const url = "https://ultron-mobile-cloud.onrender.com/api/memory/" +
+      encodeURIComponent(SESSION_ID) + "/backup";
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Backup request failed");
+    const data = await response.json();
+    const blob = new Blob([JSON.stringify(data, null, 2)],
+      { type: "application/json" });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = "ultron-memory-backup.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(objectUrl);
+    status.textContent = "Backup file created.";
+  } catch (error) {
+    console.error(error);
+    status.textContent = "Backup failed. Check connection.";
+  }
+}
+
+function chooseMemoryRestore() {
+  $("restoreMemoryFile").click();
+}
+
+async function restoreMemoryFile(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!window.confirm("এই Backup-এর কথোপকথন বর্তমান Memory-তে যোগ করবে?")) {
+    event.target.value = "";
+    return;
+  }
+  try {
+    const backup = JSON.parse(await file.text());
+    if (!Array.isArray(backup.messages) || backup.messages.length < 1 ||
+        backup.messages.length > 100) {
+      throw new Error("Invalid backup format");
+    }
+    $("memoryStatus").textContent = "Restoring backup...";
+    const url = "https://ultron-mobile-cloud.onrender.com/api/memory/" +
+      encodeURIComponent(SESSION_ID) + "/restore";
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: backup.messages })
+    });
+    if (!response.ok) throw new Error("Restore request failed");
+    const result = await response.json();
+    $("memoryStatus").textContent =
+      "Restored " + result.count + " messages (added to existing memory).";
+    await loadMemory();
+  } catch (error) {
+    console.error(error);
+    $("memoryStatus").textContent = "Restore failed: invalid file or connection.";
+  } finally {
+    event.target.value = "";
+  }
+}
+
+async function askCodingAssistant() {
+  const task = $("codingTask").value.trim();
+  const code = $("codingSource").value;
+  if (task.length < 3) {
+    $("codingReply").textContent = "আগে কাজের বিবরণ লেখো।";
+    return;
+  }
+  const button = $("codingAskBtn");
+  button.disabled = true;
+  $("codingReply").textContent = "ULTRON is preparing a coding answer...";
+  try {
+    const response = await fetch(
+      "https://ultron-mobile-cloud.onrender.com/api/coding",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task, code })
+      }
+    );
+    if (!response.ok) throw new Error("Coding request failed: " + response.status);
+    const result = await response.json();
+    $("codingReply").textContent = result.reply || "No coding response.";
+  } catch (error) {
+    console.error(error);
+    $("codingReply").textContent =
+      "Coding assistant connection failed. Check the cloud backend.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function requestPhonePermissions() {
+  const messages = [];
+  try {
+    const mic = await SpeechRecognition.requestPermissions();
+    messages.push("Microphone/Speech: " +
+      (mic.speechRecognition || "permission response received"));
+  } catch (error) {
+    messages.push("Microphone permission unavailable: " + error.message);
+  }
+  try {
+    if ("Notification" in window) {
+      const result = await Notification.requestPermission();
+      messages.push("Notifications: " + result);
+    } else {
+      messages.push("Notifications are not supported in this WebView.");
+    }
+  } catch (error) {
+    messages.push("Notification permission unavailable: " + error.message);
+  }
+  $("permissionStatus").textContent = messages.join(" | ");
+}
 
 // REMINDERS: local-device reminders while this app is running.
 const REMINDER_KEY = "ultronReminders";
@@ -708,6 +855,13 @@ $("memoryShortcut").addEventListener("click", () => {
 });
 
 $("refreshMemoryBtn").addEventListener("click", loadMemory);
+
+$("backupMemoryBtn").addEventListener("click", backupMemory);
+$("restoreMemoryBtn").addEventListener("click", chooseMemoryRestore);
+$("restoreMemoryFile").addEventListener("change", restoreMemoryFile);
+$("codingAskBtn").addEventListener("click", askCodingAssistant);
+$("permissionBtn").addEventListener("click", requestPhonePermissions);
+
 $("clearMemoryBtn").addEventListener("click", clearMemory);
 
 $("tasksShortcut").addEventListener("click", () => {
