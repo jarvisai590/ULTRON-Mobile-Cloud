@@ -459,3 +459,136 @@ button {
     height: 240px;
   }
 }
+/* ULTRON Settings */
+.settings-panel {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid #17647c;
+  border-radius: 14px;
+  background: rgba(5, 22, 40, 0.9);
+}
+
+.settings-panel[hidden] {
+  display: none;
+}
+
+.setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #bcefff;
+  font-size: 14px;
+}
+
+.setting-row select,
+.setting-row input[type="range"] {
+  width: 100%;
+  box-sizing: border-box;
+  accent-color: #19d9ff;
+}
+
+.setting-row select {
+  padding: 11px;
+  border: 1px solid #17647c;
+  border-radius: 8px;
+  color: #e5faff;
+  background: #07182a;
+}
+
+.setting-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: #19d9ff;
+}
+
+#settingsSaved {
+  margin: 0;
+  color: #64e8bd;
+  font-size: 12px;
+}
+
+body.light-theme {
+  background: #eaf2f8;
+  color: #142b3d;
+}
+
+body.light-theme .ultron-app {
+  color: #142b3d;
+  background: linear-gradient(145deg, #edf7fc, #dceaf3);
+}
+
+body.light-theme .topbar,
+body.light-theme .bottom-nav,
+body.light-theme .extra-panel,
+body.light-theme .system-panel,
+body.light-theme .chat-section {
+  background: #f8fcff;
+  color: #142b3d;
+  border-color: #9bbdce;
+}
+
+body.light-theme .settings-panel {
+  background: #e6f1f7;
+  border-color: #9bbdce;
+}
+
+body.light-theme .setting-row {
+  color: #183b50;
+}
+
+body.light-theme .setting-row select {
+  color: #142b3d;
+  background: #ffffff;
+  border-color: #9bbdce;
+}
+
+
+/* ULTRON CLOUD MEMORY */
+.memory-panel {
+  width: 100%;
+  margin-top: 14px;
+}
+.memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.memory-actions button {
+  padding: 10px 14px;
+  border: 1px solid rgba(0, 220, 255, 0.4);
+  border-radius: 10px;
+  background: rgba(0, 180, 220, 0.12);
+  color: inherit;
+  cursor: pointer;
+}
+.memory-actions button:disabled {
+  opacity: 0.5;
+}
+.memory-list {
+  display: grid;
+  gap: 10px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.memory-entry {
+  padding: 12px;
+  border: 1px solid rgba(0, 220, 255, 0.22);
+  border-radius: 12px;
+  background: rgba(0, 160, 200, 0.07);
+  overflow-wrap: anywhere;
+}
+.memory-entry strong {
+  color: #20dfff;
+  font-size: 0.8rem;
+}
+.memory-entry p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+.memory-entry small {
+  opacity: 0.65;
+  font-size: 0.72rem;
+}

@@ -10,6 +10,23 @@ const SESSION_ID = "ultron-mobile";
 let isListening = false;
 let isSpeaking = false;
 
+const defaultSettings = {
+  language: "auto",
+  voiceEnabled: true,
+  voiceSpeed: 0.95,
+  theme: "dark"
+};
+
+let settings = Object.assign({}, defaultSettings);
+
+try {
+  const savedSettings = JSON.parse(localStorage.getItem("ultronSettings") || "null");
+  if (savedSettings) settings = Object.assign({}, defaultSettings, savedSettings);
+} catch (error) {
+  console.log("Settings load error:", error);
+}
+
+
 app.innerHTML = `
 <div class="ultron-app">
 
@@ -128,6 +145,47 @@ app.innerHTML = `
     <section class="extra-panel" id="extraPanel">
       <h3>ULTRON CONTROL CENTER</h3>
       <p id="extraText">Select a feature to continue.</p>
+
+      <div id="settingsPanel" class="settings-panel" hidden>
+        <label class="setting-row">
+          <span>Language</span>
+          <select id="languageSetting">
+            <option value="auto">Auto detect</option>
+            <option value="bn-BD">বাংলা</option>
+            <option value="en-US">English</option>
+            <option value="hi-IN">हिन्दी</option>
+          </select>
+        </label>
+
+        <label class="setting-row">
+          <span>Voice response</span>
+          <input id="voiceEnabledSetting" type="checkbox">
+        </label>
+
+        <label class="setting-row">
+          <span>Voice speed: <output id="voiceSpeedValue">0.95</output></span>
+          <input id="voiceSpeedSetting" type="range" min="0.7" max="1.3" step="0.05">
+        </label>
+
+        <label class="setting-row">
+          <span>Theme</span>
+          <select id="themeSetting">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+
+        <p id="settingsSaved">Settings are saved on this device.</p>
+      </div>
+
+      <div id="memoryPanel" class="memory-panel" hidden>
+        <div class="memory-actions">
+          <button id="refreshMemoryBtn" type="button">↻ REFRESH</button>
+          <button id="clearMemoryBtn" type="button">CLEAR MEMORY</button>
+        </div>
+        <p id="memoryStatus">Loading cloud memory...</p>
+        <div id="memoryList" class="memory-list"></div>
+      </div>
     </section>
 
   </main>
@@ -143,6 +201,34 @@ app.innerHTML = `
 `;
 
 const $ = (id) => document.getElementById(id);
+
+function applySettings() {
+  $("languageSetting").value = settings.language;
+  $("voiceEnabledSetting").checked = settings.voiceEnabled;
+  $("voiceSpeedSetting").value = settings.voiceSpeed;
+  $("voiceSpeedValue").textContent = Number(settings.voiceSpeed).toFixed(2);
+  $("themeSetting").value = settings.theme;
+  document.body.classList.toggle("light-theme", settings.theme === "light");
+}
+
+function saveSettings() {
+  settings.language = $("languageSetting").value;
+  settings.voiceEnabled = $("voiceEnabledSetting").checked;
+  settings.voiceSpeed = Number($("voiceSpeedSetting").value);
+  settings.theme = $("themeSetting").value;
+
+  try {
+    localStorage.setItem("ultronSettings", JSON.stringify(settings));
+    $("settingsSaved").textContent = "✓ Settings saved on this device.";
+  } catch (error) {
+    $("settingsSaved").textContent = "Could not save settings.";
+    console.log("Settings save error:", error);
+  }
+
+  applySettings();
+}
+
+
 
 function setStatus(text) {
   $("coreStatus").textContent = text;
@@ -169,16 +255,26 @@ async function speakReply(text) {
     isSpeaking = true;
     setStatus("VOICE RESPONSE");
 
-    const language = /[\u0980-\u09FF]/.test(text)
+    if (!settings.voiceEnabled) {
+      isSpeaking = false;
+      setStatus("SYSTEM READY");
+      return;
+    }
+
+    const detectedLanguage = /[\u0980-\u09FF]/.test(text)
       ? "bn-BD"
       : /[\u0900-\u097F]/.test(text)
         ? "hi-IN"
         : "en-US";
 
+    const language = settings.language === "auto"
+      ? detectedLanguage
+      : settings.language;
+
     await TextToSpeech.speak({
       text,
       lang: language,
-      rate: 0.95,
+      rate: settings.voiceSpeed,
       pitch: 1.0,
       volume: 1.0
     });
@@ -187,6 +283,85 @@ async function speakReply(text) {
   } finally {
     isSpeaking = false;
     setStatus("SYSTEM READY");
+  }
+}
+
+async function loadMemory() {
+  $("settingsPanel").hidden = true;
+  $("memoryPanel").hidden = false;
+  $("extraText").textContent = "Your ULTRON cloud conversation history.";
+  $("memoryStatus").textContent = "Loading cloud memory...";
+  $("memoryList").replaceChildren();
+
+  try {
+    const response = await fetch(
+      "https://ultron-mobile-cloud.onrender.com/api/memory/" +
+      encodeURIComponent(SESSION_ID)
+    );
+    if (!response.ok) throw new Error("Memory request failed");
+
+    const data = await response.json();
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+
+    $("memoryList").replaceChildren();
+
+    if (!messages.length) {
+      $("memoryStatus").textContent = "No saved conversations yet.";
+      return;
+    }
+
+    $("memoryStatus").textContent = messages.length + " saved messages";
+
+    messages.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "memory-entry";
+
+      const role = document.createElement("strong");
+      role.textContent = item.role === "user" ? "YOU" : "ULTRON";
+
+      const content = document.createElement("p");
+      content.textContent = item.content || "";
+
+      const time = document.createElement("small");
+      if (item.created_at) {
+        const date = new Date(item.created_at);
+        time.textContent = isNaN(date.getTime())
+          ? "" : date.toLocaleString();
+      }
+
+      card.append(role, content, time);
+      $("memoryList").appendChild(card);
+    });
+  } catch (error) {
+    console.error("Memory load error:", error);
+    $("memoryStatus").textContent =
+      "Could not load cloud memory. Please try again.";
+  }
+}
+
+async function clearMemory() {
+  if (!window.confirm("Clear all saved ULTRON conversations for this session?")) {
+    return;
+  }
+
+  $("clearMemoryBtn").disabled = true;
+  $("memoryStatus").textContent = "Clearing cloud memory...";
+
+  try {
+    const response = await fetch(
+      "https://ultron-mobile-cloud.onrender.com/api/memory/" +
+      encodeURIComponent(SESSION_ID),
+      { method: "DELETE" }
+    );
+    if (!response.ok) throw new Error("Clear memory request failed");
+
+    $("memoryList").replaceChildren();
+    $("memoryStatus").textContent = "Cloud memory cleared.";
+  } catch (error) {
+    console.error("Memory clear error:", error);
+    $("memoryStatus").textContent = "Could not clear memory.";
+  } finally {
+    $("clearMemoryBtn").disabled = false;
   }
 }
 
@@ -267,7 +442,7 @@ async function startVoice() {
     setStatus("LISTENING...");
 
     const result = await SpeechRecognition.start({
-      language: "bn-BD",
+      language: settings.language === "auto" ? "bn-BD" : settings.language,
       maxResults: 1,
       popup: true,
       partialResults: false
@@ -304,6 +479,15 @@ async function stopVoice() {
   }
 }
 
+$("languageSetting").addEventListener("change", saveSettings);
+$("voiceEnabledSetting").addEventListener("change", saveSettings);
+$("voiceSpeedSetting").addEventListener("input", () => {
+  $("voiceSpeedValue").textContent = Number($("voiceSpeedSetting").value).toFixed(2);
+  saveSettings();
+});
+$("themeSetting").addEventListener("change", saveSettings);
+applySettings();
+
 $("sendBtn").addEventListener("click", sendMessage);
 
 $("messageInput").addEventListener("keydown", (event) => {
@@ -320,14 +504,17 @@ $("chatShortcut").addEventListener("click", () => {
 });
 
 $("memoryShortcut").addEventListener("click", () => {
-  $("extraText").textContent =
-    "Memory interface selected. Persistent database memory is not configured yet.";
+  loadMemory();
   $("extraPanel").scrollIntoView({ behavior: "smooth" });
 });
 
+$("refreshMemoryBtn").addEventListener("click", loadMemory);
+$("clearMemoryBtn").addEventListener("click", clearMemory);
+
 $("settingsShortcut").addEventListener("click", () => {
-  $("extraText").textContent =
-    "Settings interface selected. More controls will be added in a future upgrade.";
+  $("extraText").textContent = "Configure your ULTRON experience.";
+  $("memoryPanel").hidden = true;
+  $("settingsPanel").hidden = false;
   $("extraPanel").scrollIntoView({ behavior: "smooth" });
 });
 
@@ -350,8 +537,17 @@ document.querySelectorAll(".nav-item").forEach((button) => {
     } else if (page === "dashboard") {
       $("chatSection").scrollIntoView({ behavior: "smooth" });
     } else {
-      $("extraText").textContent =
-        page.toUpperCase() + " interface selected. Feature implementation is pending.";
+      if (page === "settings") {
+        $("memoryPanel").hidden = true;
+        $("extraText").textContent = "Configure your ULTRON experience.";
+        $("settingsPanel").hidden = false;
+      } else if (page === "memory") {
+        loadMemory();
+      } else {
+        $("settingsPanel").hidden = true;
+        $("memoryPanel").hidden = true;
+        $("extraText").textContent = page.toUpperCase() + " interface selected.";
+      }
       $("extraPanel").scrollIntoView({ behavior: "smooth" });
     }
   });

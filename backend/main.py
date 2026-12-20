@@ -170,6 +170,38 @@ async def chat(data: ChatRequest):
         raise HTTPException(500, "Internal server error")
 
 
+@app.get("/api/memory/{session_id}")
+async def get_memory(session_id: str):
+    if not session_id or len(session_id) > 120:
+        raise HTTPException(400, "Invalid session ID")
+
+    url = f"{SUPABASE_URL}/rest/v1/ultron_messages"
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.get(
+                url,
+                headers=database_headers(),
+                params={
+                    "session_id": f"eq.{session_id}",
+                    "select": "role,content,created_at",
+                    "order": "created_at.asc",
+                    "limit": "100",
+                },
+            )
+            response.raise_for_status()
+
+        return {
+            "session_id": session_id,
+            "messages": response.json(),
+        }
+
+    except HTTPException:
+        raise
+    except httpx.HTTPError:
+        raise HTTPException(502, "Could not load cloud memory")
+
+
 @app.delete("/api/memory/{session_id}")
 async def clear_memory(session_id: str):
     if not session_id or len(session_id) > 120:
