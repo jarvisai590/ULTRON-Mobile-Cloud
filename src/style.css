@@ -592,3 +592,117 @@ body.light-theme .setting-row select {
   opacity: 0.65;
   font-size: 0.72rem;
 }
+
+
+/* ULTRON HUD AVATAR */
+.avatar-stage {
+  position: relative;
+  z-index: 2;
+  width: 170px;
+  height: 170px;
+  display: grid;
+  place-items: center;
+  animation: avatarFloat 3s ease-in-out infinite;
+}
+.avatar-face {
+  width: 112px;
+  height: 112px;
+  border: 2px solid #6defff;
+  border-radius: 45% 45% 48% 48%;
+  background: radial-gradient(circle at 50% 35%, #12577a, #041629 75%);
+  box-shadow: 0 0 25px #00cfff, inset 0 0 22px #00cfff77;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+.avatar-eyes { display: flex; gap: 27px; }
+.avatar-eyes i {
+  width: 13px;
+  height: 7px;
+  border-radius: 50%;
+  background: #75f5ff;
+  box-shadow: 0 0 12px #00eaff;
+  animation: avatarBlink 4s infinite;
+}
+.avatar-mouth {
+  width: 28px;
+  height: 4px;
+  border-radius: 8px;
+  background: #65eaff;
+  box-shadow: 0 0 10px #00dfff;
+}
+.avatar-orbit {
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed #36dfff99;
+  border-radius: 50%;
+  animation: rotate 9s linear infinite;
+}
+.avatar-caption {
+  position: absolute;
+  bottom: -8px;
+  color: #5deaff;
+  font: 9px Orbitron, sans-serif;
+  letter-spacing: 2px;
+}
+.avatar-stage[data-state="listening"] .avatar-face,
+.avatar-stage[data-state="speaking"] .avatar-face {
+  box-shadow: 0 0 42px #00eaff, inset 0 0 30px #00dfff;
+}
+.avatar-stage[data-state="thinking"] .avatar-orbit {
+  animation-duration: 1.5s;
+}
+.avatar-stage[data-state="error"] .avatar-face {
+  border-color: #ff758d;
+}
+@keyframes avatarFloat {
+  50% { transform: translateY(-6px); }
+}
+@keyframes avatarBlink {
+  0%, 45%, 48%, 100% { transform: scaleY(1); }
+  46%, 47% { transform: scaleY(.15); }
+}
+
+/* REMINDERS AND VERIFIED ACTIONS */
+.task-form, .verified-actions {
+  display: grid;
+  gap: 9px;
+  margin: 12px 0;
+}
+.task-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid #17647c;
+  border-radius: 8px;
+  color: #e5faff;
+  background: #07182a;
+}
+.task-form button, .verified-actions button,
+.reminder-item button {
+  padding: 10px;
+  border: 1px solid #1a8aaa;
+  border-radius: 8px;
+  color: #75eaff;
+  background: #0b3048;
+}
+.reminder-list { display: grid; gap: 8px; }
+.reminder-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid #14506b;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.reminder-item span { font-size: 13px; }
+.reminder-item button { flex: 0 0 auto; }
+#taskPanel hr {
+  border: 0;
+  border-top: 1px solid #14506b;
+  margin: 18px 0;
+}

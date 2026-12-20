@@ -9,6 +9,8 @@ const SESSION_ID = "ultron-mobile";
 
 let isListening = false;
 let isSpeaking = false;
+let voiceLoopEnabled = false;
+let reminderTimers = [];
 
 const defaultSettings = {
   language: "auto",
@@ -46,10 +48,14 @@ app.innerHTML = `
       <div class="hud-ring ring-two"></div>
       <div class="hud-ring ring-three"></div>
 
-      <div class="core">
-        <div class="core-inner">
-          <span>U</span>
+      <div class="avatar-stage" id="avatarStage" data-state="ready"
+           role="img" aria-label="ULTRON animated AI avatar">
+        <div class="avatar-orbit"></div>
+        <div class="avatar-face">
+          <div class="avatar-eyes"><i></i><i></i></div>
+          <div class="avatar-mouth"></div>
         </div>
+        <span class="avatar-caption">ULTRON AI</span>
       </div>
 
       <div class="core-status" id="coreStatus">
@@ -106,6 +112,11 @@ app.innerHTML = `
       <button class="action-card" id="settingsShortcut">
         <span>⚙</span>
         <strong>SETTINGS</strong>
+      </button>
+
+      <button class="action-card" id="tasksShortcut">
+        <span>◷</span>
+        <strong>TASKS & ACTIONS</strong>
       </button>
     </section>
 
@@ -188,6 +199,28 @@ app.innerHTML = `
       </div>
     </section>
 
+
+    <section class="extra-panel" id="taskPanel">
+      <h3>SCHEDULED REMINDERS</h3>
+      <p>Reminders run while ULTRON remains open.</p>
+      <div class="task-form">
+        <input id="reminderText" type="text" maxlength="120"
+               placeholder="Reminder title">
+        <input id="reminderTime" type="datetime-local">
+        <button id="addReminderBtn" type="button">ADD REMINDER</button>
+      </div>
+      <div id="reminderList" class="reminder-list"></div>
+      <hr>
+      <h3>VERIFIED ACTIONS</h3>
+      <p>Choose an allowed action. ULTRON asks before doing it.</p>
+      <div class="verified-actions">
+        <button type="button" data-safe-action="chat">OPEN CHAT</button>
+        <button type="button" data-safe-action="memory">OPEN MEMORY</button>
+        <button type="button" data-safe-action="settings">OPEN SETTINGS</button>
+      </div>
+      <p id="actionStatus" aria-live="polite"></p>
+    </section>
+
   </main>
 
   <nav class="bottom-nav">
@@ -232,6 +265,14 @@ function saveSettings() {
 
 function setStatus(text) {
   $("coreStatus").textContent = text;
+  const avatar = $("avatarStage");
+  if (avatar) {
+    const state = /LISTEN/i.test(text) ? "listening"
+      : /THINK/i.test(text) ? "thinking"
+      : /VOICE RESPONSE/i.test(text) ? "speaking"
+      : /ERROR/i.test(text) ? "error" : "ready";
+    avatar.dataset.state = state;
+  }
 }
 
 function addMessage(text, type = "ai") {
@@ -424,52 +465,60 @@ async function sendMessage() {
 }
 
 async function startVoice() {
-  if (isListening) return;
+  if (voiceLoopEnabled) {
+    voiceLoopEnabled = false;
+    setStatus("VOICE STOPPING");
+    return;
+  }
 
   try {
-    setStatus("VOICE ACTIVATING...");
-    $("voiceStatus").textContent = "STARTING";
-
-    const permission =
-      await SpeechRecognition.requestPermissions();
-
+    const permission = await SpeechRecognition.requestPermissions();
     if (permission.speechRecognition !== "granted") {
       throw new Error("Speech permission not granted");
     }
 
+    voiceLoopEnabled = true;
     isListening = true;
-    $("voiceStatus").textContent = "LISTENING";
+    $("voiceStatus").textContent = "VOICE LOOP";
     setStatus("LISTENING...");
 
-    const result = await SpeechRecognition.start({
-      language: settings.language === "auto" ? "bn-BD" : settings.language,
-      maxResults: 1,
-      popup: true,
-      partialResults: false
-    });
+    while (voiceLoopEnabled) {
+      try {
+        const result = await SpeechRecognition.start({
+          language: settings.language === "auto" ? "bn-BD" : settings.language,
+          maxResults: 1,
+          popup: true,
+          partialResults: false
+        });
 
-    const transcript = result.matches?.[0];
+        if (!voiceLoopEnabled) break;
 
-    if (transcript) {
-      $("messageInput").value = transcript;
-      await sendMessage();
+        const transcript = result.matches?.[0];
+        if (transcript) {
+          $("messageInput").value = transcript;
+          await sendMessage();
+        }
+      } catch (recognitionError) {
+        console.log("Recognition cycle:", recognitionError);
+        if (voiceLoopEnabled) await new Promise(resolve => setTimeout(resolve, 900));
+      }
     }
-
   } catch (error) {
     console.error("Voice error:", error);
-    addMessage(
-      "Voice input could not start. Please check microphone permission.",
-      "ai"
-    );
+    addMessage("Voice input could not start. Check microphone permission.", "ai");
     setStatus("VOICE ERROR");
-
   } finally {
+    voiceLoopEnabled = false;
     isListening = false;
     $("voiceStatus").textContent = "READY";
+    if (!$("coreStatus").textContent.includes("ERROR")) {
+      setStatus("SYSTEM READY");
+    }
   }
 }
 
 async function stopVoice() {
+  voiceLoopEnabled = false;
   try {
     await TextToSpeech.stop();
     isSpeaking = false;
@@ -478,6 +527,140 @@ async function stopVoice() {
     console.log(error);
   }
 }
+
+
+// REMINDERS: local-device reminders while this app is running.
+const REMINDER_KEY = "ultronReminders";
+
+function getReminders() {
+  try {
+    const value = JSON.parse(localStorage.getItem(REMINDER_KEY) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveReminders(items) {
+  localStorage.setItem(REMINDER_KEY, JSON.stringify(items));
+}
+
+function showReminder(item) {
+  if (Notification.permission === "granted") {
+    new Notification("ULTRON Reminder", { body: item.title });
+  } else {
+    window.alert("ULTRON Reminder: " + item.title);
+  }
+}
+
+function scheduleReminders() {
+  reminderTimers.forEach(clearTimeout);
+  reminderTimers = [];
+
+  const items = getReminders();
+  const now = Date.now();
+
+  items.forEach(item => {
+    if (item.done) return;
+    const delay = new Date(item.when).getTime() - now;
+    if (delay <= 0) return;
+
+    const timer = setTimeout(() => {
+      showReminder(item);
+      item.done = true;
+      saveReminders(getReminders().map(x => x.id === item.id ? item : x));
+      renderReminders();
+    }, Math.min(delay, 2147480000));
+
+    reminderTimers.push(timer);
+  });
+}
+
+function renderReminders() {
+  const list = $("reminderList");
+  if (!list) return;
+  list.replaceChildren();
+
+  getReminders().forEach(item => {
+    const row = document.createElement("div");
+    row.className = "reminder-item";
+
+    const label = document.createElement("span");
+    label.textContent = item.title + " — " +
+      new Date(item.when).toLocaleString() +
+      (item.done ? " (DONE)" : "");
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "DELETE";
+    remove.addEventListener("click", () => {
+      saveReminders(getReminders().filter(x => x.id !== item.id));
+      renderReminders();
+      scheduleReminders();
+    });
+
+    row.append(label, remove);
+    list.appendChild(row);
+  });
+}
+
+$("addReminderBtn").addEventListener("click", async () => {
+  const title = $("reminderText").value.trim();
+  const when = $("reminderTime").value;
+
+  if (!title || !when || new Date(when).getTime() <= Date.now()) {
+    $("actionStatus").textContent = "Enter a title and a future date/time.";
+    return;
+  }
+
+  if ("Notification" in window && Notification.permission === "default") {
+    try { await Notification.requestPermission(); } catch {}
+  }
+
+  const items = getReminders();
+  items.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    title,
+    when: new Date(when).toISOString(),
+    done: false
+  });
+
+  saveReminders(items);
+  $("reminderText").value = "";
+  $("reminderTime").value = "";
+  renderReminders();
+  scheduleReminders();
+  $("actionStatus").textContent = "Reminder saved on this device.";
+});
+
+document.querySelectorAll("[data-safe-action]").forEach(button => {
+  button.addEventListener("click", () => {
+    const action = button.dataset.safeAction;
+    const labels = {
+      chat: "Open the ULTRON chat?",
+      memory: "Open saved ULTRON memory?",
+      settings: "Open ULTRON settings?"
+    };
+
+    if (!labels[action] || !window.confirm(labels[action])) return;
+
+    if (action === "chat") {
+      $("chatSection").scrollIntoView({ behavior: "smooth" });
+    } else if (action === "memory") {
+      loadMemory();
+      $("extraPanel").scrollIntoView({ behavior: "smooth" });
+    } else if (action === "settings") {
+      $("memoryPanel").hidden = true;
+      $("settingsPanel").hidden = false;
+      $("extraPanel").scrollIntoView({ behavior: "smooth" });
+    }
+
+    $("actionStatus").textContent = "Confirmed action completed.";
+  });
+});
+
+renderReminders();
+scheduleReminders();
 
 $("languageSetting").addEventListener("change", saveSettings);
 $("voiceEnabledSetting").addEventListener("change", saveSettings);
@@ -510,6 +693,10 @@ $("memoryShortcut").addEventListener("click", () => {
 
 $("refreshMemoryBtn").addEventListener("click", loadMemory);
 $("clearMemoryBtn").addEventListener("click", clearMemory);
+
+$("tasksShortcut").addEventListener("click", () => {
+  $("taskPanel").scrollIntoView({ behavior: "smooth" });
+});
 
 $("settingsShortcut").addEventListener("click", () => {
   $("extraText").textContent = "Configure your ULTRON experience.";
