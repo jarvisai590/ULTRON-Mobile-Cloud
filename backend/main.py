@@ -1,12 +1,12 @@
 import os
-from collections import defaultdict
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-app = FastAPI(title="ULTRON AI", version="1.0.0")
+app = FastAPI(title="ULTRON AI", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,12 +25,70 @@ API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-memory = defaultdict(list)
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
 
 
 class ChatRequest(BaseModel):
-    message: str
-    session_id: str = "default"
+    message: str = Field(min_length=1, max_length=10000)
+    session_id: str = Field(default="default", min_length=1, max_length=120)
+
+
+def database_headers():
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        raise HTTPException(503, "Supabase is not configured")
+
+    return {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": "application/json",
+    }
+
+
+async def load_memory(session_id):
+    url = f"{SUPABASE_URL}/rest/v1/ultron_messages"
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        response = await client.get(
+            url,
+            headers=database_headers(),
+            params={
+                "session_id": f"eq.{session_id}",
+                "select": "role,content",
+                "order": "created_at.desc",
+                "limit": "10",
+            },
+        )
+        response.raise_for_status()
+        return list(reversed(response.json()))
+
+
+async def save_memory(session_id, user_message, assistant_message):
+    url = f"{SUPABASE_URL}/rest/v1/ultron_messages"
+
+    records = [
+        {
+            "session_id": session_id,
+            "role": "user",
+            "content": user_message,
+        },
+        {
+            "session_id": session_id,
+            "role": "assistant",
+            "content": assistant_message,
+        },
+    ]
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        response = await client.post(
+            url,
+            headers={
+                **database_headers(),
+                "Prefer": "return=minimal",
+            },
+            json=records,
+        )
+        response.raise_for_status()
 
 
 @app.get("/")
@@ -40,24 +98,37 @@ def home():
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy",
+        "memory": "supabase",
+    }
 
 
 @app.post("/api/chat")
 async def chat(data: ChatRequest):
-    if not data.message.strip():
+    message = data.message.strip()
+    if not message:
         raise HTTPException(400, "Message is empty")
 
     if not API_KEY:
         raise HTTPException(503, "OpenRouter API key not configured")
 
-    messages = list(memory[data.session_id][-10:])
-    messages.append({
-        "role": "user",
-        "content": data.message
-    })
-
     try:
+        history = await load_memory(data.session_id)
+
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are ULTRON, a helpful AI assistant. "
+                    "Communicate naturally and support Bengali, "
+                    "English and Hindi."
+                ),
+            },
+            *history,
+            {"role": "user", "content": message},
+        ]
+
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
                 API_URL,
@@ -71,12 +142,7 @@ async def chat(data: ChatRequest):
                     "messages": messages,
                 },
             )
-
-        if response.status_code != 200:
-            raise HTTPException(
-                502,
-                "OpenRouter provider request failed"
-            )
+            response.raise_for_status()
 
         result = response.json()
         answer = result["choices"][0]["message"]["content"]
@@ -84,23 +150,45 @@ async def chat(data: ChatRequest):
         if not isinstance(answer, str) or not answer.strip():
             raise HTTPException(502, "Empty AI response")
 
-        memory[data.session_id].extend([
-            {"role": "user", "content": data.message},
-            {"role": "assistant", "content": answer},
-        ])
-
-        memory[data.session_id] = memory[data.session_id][-20:]
+        await save_memory(data.session_id, message, answer)
 
         return {
             "reply": answer,
-            "session_id": data.session_id
+            "session_id": data.session_id,
+            "memory": "saved",
         }
 
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as error:
+        print("External service error:", error.response.status_code)
+        raise HTTPException(502, "Cloud service request failed")
     except httpx.RequestError:
-        raise HTTPException(502, "OpenRouter connection failed")
+        raise HTTPException(502, "Cloud connection failed")
+    except Exception as error:
+        print("ULTRON error:", str(error))
+        raise HTTPException(500, "Internal server error")
 
 
 @app.delete("/api/memory/{session_id}")
-def clear_memory(session_id: str):
-    memory.pop(session_id, None)
-    return {"status": "cleared"}
+async def clear_memory(session_id: str):
+    if not session_id or len(session_id) > 120:
+        raise HTTPException(400, "Invalid session ID")
+
+    url = f"{SUPABASE_URL}/rest/v1/ultron_messages"
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.delete(
+                url,
+                headers=database_headers(),
+                params={"session_id": f"eq.{session_id}"},
+            )
+            response.raise_for_status()
+
+        return {"status": "cleared"}
+
+    except HTTPException:
+        raise
+    except httpx.HTTPError:
+        raise HTTPException(502, "Could not clear cloud memory")
